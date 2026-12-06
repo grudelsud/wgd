@@ -1,0 +1,46 @@
+name: release
+
+# Bump "version" in .claude-plugin/plugin.json and push to main: once the tests pass, this tags
+# v<version> and publishes a GitHub release listing the commits since the previous tag.
+# A version that is already tagged is left alone.
+
+on:
+  push:
+    branches: [main]
+    paths: [.claude-plugin/plugin.json]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    uses: ./.github/workflows/tests.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tag and release the version in plugin.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version .claude-plugin/plugin.json)
+          tag="v$version"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag is already released"
+            exit 0
+          fi
+          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          {
+            echo "## changes"
+            echo
+            git log --no-merges --format='- %s' ${prev:+$prev..}HEAD | grep -v '^- CI:' || true
+            if [ -n "$prev" ]; then
+              echo
+              echo "**Full changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$prev...$tag"
+            fi
+          } > notes.md
+          gh release create "$tag" --target "$GITHUB_SHA" --title "wgd $version" --notes-file notes.md

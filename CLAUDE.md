@@ -24,6 +24,8 @@ claude --plugin-dir ~/Projects/personal/wgd                      # dev: loads sk
 claude plugin marketplace add ~/Projects/personal/wgd && claude plugin install wgd@wgd --scope project
 ```
 
+To release, bump `version` in `.claude-plugin/plugin.json` and push to main. `.github/workflows/release.yml` runs the tests, then tags `v<version>` and publishes a GitHub release listing the commits since the previous tag (commits starting `CI:` are left out). Commit subjects are the release notes, so write them for users.
+
 Each script under `scripts/` is a uv inline script (PyYAML) that takes the vault path as its first argument, e.g. `uv run scripts/validate.py <vault>`.
 
 ## Architecture
