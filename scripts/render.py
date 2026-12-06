@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from wgdlib import DEFAULTS, check_schema, fields_for, load_schema, load_yaml
+from wgdlib import DEFAULTS, SCHEMA_PATH, check_schema, fields_for, load_schema, load_yaml
 
 BASE_FOLDERS = ["inbox", "attachments", "templates", "views"]
 VIEWS_FILE = "views/Everything.base"
@@ -118,7 +118,7 @@ def render_claude_block(schema):
 
 This vault is managed by wgd, a Claude Code plugin. Content types ({types}) and their fields are defined in `.wgd/schema.yaml`; the rules are in `CONTRIBUTING.md`. Follow them for any note you create, edit or move.
 
-- Use `/wgd:capture` to add content, `/wgd:ask` to query it, `/wgd:add-type` to add a content type, `/wgd:discover` to propose types from existing content, `/wgd:backfill` to bring existing notes in line, `/wgd:tidy` to file attachments and clean up folders, `/wgd:init` to re-render after editing the schema.
+- Use `/wgd:capture` to add content, `/wgd:ask` to query it, `/wgd:add-type` to add a content type, `/wgd:discover` to propose types from existing content, `/wgd:backfill` to bring existing notes in line, `/wgd:tidy` to file attachments and clean up folders, `/wgd:oura` to import Oura ring data, `/wgd:health-check` for a weekly health report, `/wgd:init` to re-render after editing the schema.
 - `templates/`, `views/Everything.base`, the generated block in `CONTRIBUTING.md` and this section are generated: change the schema instead. Other files in `views/` are yours and wgd leaves them alone.
 - Validate after every write, then commit. Never read or write the body of a note with `visibility: sealed`.
 {CLAUDE_END}"""
@@ -159,7 +159,7 @@ def render_base(schema):
     lines += _table_view("Timeline", [], ["file.name", "type", "start", "end"] + trailing, "DESC", group_by)
     lines += _table_view("Ongoing", ['end == "ongoing"'], ["file.name", "type", "start"] + trailing, "ASC", group_by)
     for type_name, tspec in schema["types"].items():
-        extra = [f for f in ((tspec or {}).get("fields") or {}) if f not in common]
+        extra = (tspec or {}).get("columns") or [f for f in ((tspec or {}).get("fields") or {}) if f not in common]
         name = type_name.replace("-", " ").capitalize()
         order = ["file.name", "start", "end"] + extra + trailing
         lines += _table_view(name, [f'type == "{type_name}"'], order, "DESC", group_by)
@@ -218,6 +218,30 @@ def render(vault):
     write_if_changed(claude, replace_block(text, CLAUDE_START_RE, CLAUDE_END, render_claude_block(schema)), changed)
 
     return [p.relative_to(vault).as_posix() for p in changed]
+
+
+def add_type(vault, name):
+    """Add a type shipped in defaults/types/ to the vault's schema if it is missing, and re-render.
+
+    Used by skills that own a type (feeds, reports). Returns the changed paths.
+    """
+    schema_path = Path(vault) / SCHEMA_PATH
+    if name in (load_schema(vault).get("types") or {}):
+        return []
+    text = schema_path.read_text()
+    top_level = [line for line in text.splitlines() if re.match(r"[A-Za-z_]", line)]
+    if not top_level or not top_level[-1].startswith("types:"):
+        raise SystemExit(f"`types:` is not the last section of {SCHEMA_PATH}: add {DEFAULTS / 'types' / (name + '.yaml')} under it by hand")
+    snippet = (DEFAULTS / "types" / f"{name}.yaml").read_text()
+    schema_path.write_text(text.rstrip() + "\n" + "".join(f"  {line}" if line.strip() else line
+                                                          for line in snippet.splitlines(keepends=True)))
+    schema = load_schema(vault)
+    layer = schema["types"][name].get("default_layer")
+    values = ((schema.get("common") or {}).get("layer") or {}).get("values") or [layer]
+    if layer not in values:
+        schema_path.write_text(text)
+        raise SystemExit(f"the schema has no `{layer}` layer ({', '.join(values)}): add it, then run again")
+    return [SCHEMA_PATH] + render(vault)
 
 
 def merge_obsidian(vault):

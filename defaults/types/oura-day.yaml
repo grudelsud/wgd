@@ -1,0 +1,105 @@
+oura-day:
+  description: one day of Oura ring data, written by /wgd:oura and never by hand; start is the day, and the night's sleep counts for the day you woke up. Durations are in minutes, temperatures in °C
+  folder: "health/oura/{yyyy}"
+  default_layer: health
+  columns: [sleep_score, readiness_score, activity_score, sleep_min, hrv_avg, hr_lowest, steps, stress_summary]
+  fields:
+    sleep_score:
+      kind: number
+    readiness_score:
+      kind: number
+    activity_score:
+      kind: number
+    bedtime:
+      kind: datetime
+      description: start of the main sleep, local time
+    wake_time:
+      kind: datetime
+      description: end of the main sleep, local time
+    sleep_min:
+      kind: number
+      description: total sleep in the main sleep
+    deep_min:
+      kind: number
+    rem_min:
+      kind: number
+    light_min:
+      kind: number
+    awake_min:
+      kind: number
+    in_bed_min:
+      kind: number
+    sleep_latency_min:
+      kind: number
+    sleep_efficiency:
+      kind: number
+      description: percent of time in bed spent asleep
+    restless_periods:
+      kind: number
+    hr_lowest:
+      kind: number
+      description: lowest heart rate during the main sleep, bpm
+    hr_avg_sleep:
+      kind: number
+      description: average heart rate during the main sleep, bpm
+    hrv_avg:
+      kind: number
+      description: average HRV during the main sleep, ms
+    breath_avg:
+      kind: number
+      description: breaths per minute during the main sleep
+    nap_min:
+      kind: number
+      description: total sleep in naps and rest periods
+    temp_deviation:
+      kind: number
+    temp_trend_deviation:
+      kind: number
+    steps:
+      kind: number
+    walking_m:
+      kind: number
+      description: equivalent walking distance, metres
+    active_kcal:
+      kind: number
+    total_kcal:
+      kind: number
+    high_activity_min:
+      kind: number
+    medium_activity_min:
+      kind: number
+    low_activity_min:
+      kind: number
+    sedentary_min:
+      kind: number
+    non_wear_min:
+      kind: number
+    inactivity_alerts:
+      kind: number
+    stress_high_min:
+      kind: number
+    recovery_high_min:
+      kind: number
+    stress_summary:
+      kind: text
+      description: Oura's verdict on the day, e.g. normal, stressful, restored
+    resilience:
+      kind: text
+      description: e.g. limited, adequate, solid, strong, exceptional
+    spo2_avg:
+      kind: number
+    breathing_disturbance_index:
+      kind: number
+    vascular_age:
+      kind: number
+    pulse_wave_velocity:
+      kind: number
+      description: m/s
+    vo2_max:
+      kind: number
+    sleep_advice:
+      kind: text
+      description: Oura's bedtime recommendation, e.g. earlier_bedtime
+    oura_tags:
+      kind: list
+      description: tags added in the Oura app that day, e.g. flu, airplane, wine

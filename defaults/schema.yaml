@@ -6,12 +6,14 @@
 #             (fields with `ongoing: true` also accept the word "ongoing")
 #   datetime  2024-03-12T10:00
 #   text, url, bool
+#   number    an unquoted integer or decimal, e.g. 72 or 5.5
 #   enum      one of `values`
 #   list      list of free strings
 #   links     list of quoted wiki-links, e.g. ["[[Valentina]]"]; `target` is the linked note's type
 #
 # A type's `fields` add new fields or override keys of a common field.
 # `folder` may use {yyyy} and {mm}, taken from `start`.
+# `columns` (optional) lists the fields shown in the type's view in views/Everything.base.
 
 version: 1
 

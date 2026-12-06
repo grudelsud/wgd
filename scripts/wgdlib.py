@@ -13,7 +13,7 @@ SCHEMA_PATH = ".wgd/schema.yaml"
 DATE_RE = re.compile(r"^\d{4}(-\d{2}(-\d{2}(T\d{2}:\d{2}(:\d{2})?)?)?)?$")
 DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$")
 LINK_RE = re.compile(r"^\[\[([^\]|#]+)(#[^\]|]*)?(\|[^\]]*)?\]\]$")
-KINDS = {"date", "datetime", "text", "url", "bool", "enum", "list", "links"}
+KINDS = {"date", "datetime", "text", "number", "url", "bool", "enum", "list", "links"}
 
 
 class _StrLoader(yaml.SafeLoader):
@@ -56,7 +56,11 @@ def check_schema(schema):
             errors.append(f"type {type_name}: name must be lowercase kebab-case")
         if not (tspec or {}).get("folder"):
             errors.append(f"type {type_name}: missing folder")
-        for name, spec in fields_for(schema, type_name).items():
+        fields = fields_for(schema, type_name)
+        for col in (tspec or {}).get("columns") or []:
+            if col not in fields:
+                errors.append(f"type {type_name}: column {col!r} is not a field")
+        for name, spec in fields.items():
             kind = spec.get("kind")
             if kind not in KINDS:
                 errors.append(f"type {type_name}, field {name}: unknown kind {kind!r}")
@@ -203,6 +207,8 @@ def _check_value(spec, value, schema, index):
         return [] if DATETIME_RE.match(s) else [f"{s!r} is not a datetime (2024-03-12T10:00)"]
     if kind == "bool":
         return [] if isinstance(value, bool) else [f"{s!r} is not true/false"]
+    if kind == "number":
+        return [] if isinstance(value, (int, float)) and not isinstance(value, bool) else [f"{s!r} is not a number"]
     if kind == "enum":
         if s == "sealed" and "sealed" not in spec["values"]:
             return ["sealed (encrypted) notes are not supported yet"]

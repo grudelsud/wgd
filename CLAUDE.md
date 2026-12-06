@@ -45,6 +45,10 @@ Each script under `scripts/` is a uv inline script (PyYAML) that takes the vault
   - `tidy.py`: files attachments under `attachments/<note name>/`, rewrites links that would break, prunes empty folders; `--due` counts `capture:` commits since the last `wgd: tidy`
   - `survey.py`: collects the signals `/wgd:discover` uses to propose types (folders, keys and values, tags, headings, link targets)
   - `init.py`: installs wgd into a vault
+  - `oura.py`: the Oura feed. Signs in with OAuth (tokens in `~/.config/wgd/oura.json`, credentials from the vault's `.env`), caches raw API records per day in `.wgd/cache/oura/`, adds the `oura-day` type from `defaults/types/` to the vault's schema, and writes one note per day. It owns that type's fields and the `<!-- wgd:oura:start/end -->` block; the rest of a note is the user's
+  - `health.py`: weekly figures for `/wgd:health-check`. A tracker is any health-layer type with number fields, and its metrics are the numeric `columns`, so new feeds are picked up without changes. With `--write` it adds the `health-check` type and regenerates the `<!-- wgd:health:start/end -->` block (tables and mermaid `xychart-beta` charts) in the week's note; the summary above it is written by the skill
+
+  Skills that own a type ship it in `defaults/types/` and add it to the vault's schema with `render.add_type`.
 
   Skills find the scripts as `<skill base dir>/../../scripts`.
 - **Git is the revision log.** Every skill that writes ends with a commit in the vault, and a backfill commits once per batch so it can be reverted.
@@ -56,4 +60,5 @@ Each script under `scripts/` is a uv inline script (PyYAML) that takes the vault
 - Time granularity is mixed and fuzzy (`approx`, `end: ongoing`). A context such as "Ukraine war" spans time and groups dated notes.
 - `visibility: sealed` (encrypted) is reserved. The validator rejects it and skills must never read sealed note bodies.
 - Queries answer with context (what was happening around it, who was involved), not just a date.
-- Deferred: the visualisation plugin, Oura and other feeds, photos, changing or removing a type, backfill of non-markdown files.
+- Feeds write `source: <feed>` notes of a type the feed ships and owns. Credentials never go in the vault's git: `.env` is gitignored.
+- Deferred: the visualisation plugin, feeds other than Oura (and Oura's heart-rate samples), photos, changing or removing a type, backfill of non-markdown files.

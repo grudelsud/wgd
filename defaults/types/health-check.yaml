@@ -1,0 +1,16 @@
+health-check:
+  description: a weekly health report written by /wgd:health-check from the trackers and health notes in the vault; start is the Monday and end the Sunday of the ISO week. The summary is written by Claude, the block between <!-- wgd:health:start/end --> is generated
+  folder: "health/checks/{yyyy}"
+  default_layer: health
+  columns: [status, trackers]
+  fields:
+    end:
+      required: true
+      description: the Sunday of the week
+    status:
+      kind: enum
+      values: [good, steady, watch, no-data]
+      description: the week compared with your own baseline, set when the summary is written
+    trackers:
+      kind: list
+      description: the tracker types the report drew on, e.g. oura-day

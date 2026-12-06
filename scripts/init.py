@@ -9,7 +9,8 @@
 Copies the default schema if the vault has none (an existing schema is kept), renders
 templates, folders, CONTRIBUTING.md and CLAUDE.md, and with --obsidian merges wgd's
 settings into .obsidian/ (attachments folder, new notes in inbox/, templates, core plugins).
-Adds Obsidian's volatile files to .gitignore; running git is left to the caller.
+Adds Obsidian's volatile files and .env (feed credentials) to .gitignore; running git is
+left to the caller.
 """
 
 import argparse
@@ -19,7 +20,7 @@ from pathlib import Path
 from render import merge_obsidian, render
 from wgdlib import DEFAULTS, SCHEMA_PATH
 
-GITIGNORE = [".obsidian/workspace*", ".trash/"]
+GITIGNORE = [".obsidian/workspace*", ".trash/", ".env"]
 
 
 def main():

@@ -1,6 +1,7 @@
 """Run with: uv run --with pytest --with pyyaml pytest tests/"""
 
 import json
+from datetime import date, timedelta
 import subprocess
 import sys
 from pathlib import Path
@@ -240,3 +241,108 @@ def test_tidy_due_counts_captures_since_last_tidy(vault):
         subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", msg], cwd=vault, check=True)
     assert run("tidy.py", vault, "--due", "--every", "2").stdout.startswith("due (2 captures")
     assert run("tidy.py", vault, "--due").stdout.startswith("not due (2 captures")
+
+
+def test_number_kind_and_view_columns(vault):
+    schema_path = vault / ".wgd/schema.yaml"
+    schema_path.write_text(schema_path.read_text() + """  run:
+    description: a run
+    folder: runs
+    default_layer: health
+    columns: [km]
+    fields:
+      km:
+        kind: number
+      shoes:
+        kind: text
+""")
+    render(vault)
+    run_view = next(v for v in load_yaml((vault / "views/Everything.base").read_text())["views"] if v["name"] == "Run")
+    assert "km" in run_view["order"] and "shoes" not in run_view["order"]
+    schema = load_schema(vault)
+    for km, ok in [(5, True), (5.5, True), ('"5"', False), ("true", False)]:
+        rel = note(vault, "runs/r.md", {"type": "run", "start": "2026", **BASE, "layer": "health", "km": km})
+        assert (validate_note(vault, schema, rel) == []) is ok, km
+
+
+OURA_DAY = {
+    "daily_sleep": [{"day": "2026-11-16", "score": 67, "contributors": {"deep_sleep": 55, "efficiency": None}}],
+    "daily_activity": [{"day": "2026-11-16", "score": 65, "steps": 3393, "active_calories": 441, "total_calories": 2202}],
+    "daily_stress": [{"day": "2026-11-16", "day_summary": "normal", "stress_high": 1800, "recovery_high": 0}],
+    "sleep": [
+        {"day": "2026-11-16", "type": "long_sleep", "bedtime_start": "2026-11-15T23:09:00.000+00:00",
+         "bedtime_end": "2026-11-16T06:20:26.000+00:00", "total_sleep_duration": 20670, "deep_sleep_duration": 2250,
+         "average_hrv": 22, "lowest_heart_rate": 62},
+        {"day": "2026-11-16", "type": "rest", "bedtime_start": "2026-11-16T18:01:00.000+00:00",
+         "bedtime_end": "2026-11-16T19:54:00.000+00:00", "total_sleep_duration": 2160},
+        {"day": "2026-11-16", "type": "rest", "bedtime_start": "2026-11-16T18:45:00.000+00:00",
+         "bedtime_end": "2026-11-16T19:11:00.000+00:00", "total_sleep_duration": 1080},
+    ],
+    "workout": [
+        {"day": "2026-11-16", "activity": "strengthTraining", "calories": 407.6, "start_datetime": "2026-11-16T06:49:00.000+00:00", "end_datetime": "2026-11-16T08:04:00.000+00:00"},
+        {"day": "2026-11-16", "activity": "walking", "calories": 30, "start_datetime": "2026-11-16T12:00:00.000+00:00", "end_datetime": "2026-11-16T12:10:00.000+00:00"},
+        {"day": "2026-11-16", "activity": "walking", "calories": 50, "start_datetime": "2026-11-16T17:00:00.000+00:00", "end_datetime": "2026-11-16T17:20:00.000+00:00"},
+    ],
+    "enhanced_tag": [{"start_day": "2026-11-16", "tag_type_code": "tag_generic_coffee", "start_time": "2026-11-16T15:00:00+00:00", "comment": "double"}],
+}
+
+
+def test_oura_writes_day_notes_and_keeps_user_edits(vault):
+    (vault / ".wgd/cache/oura").mkdir(parents=True)
+    (vault / ".wgd/cache/oura/2026-11-16.json").write_text(json.dumps(OURA_DAY))
+    (vault / ".env").write_text("OURA_CLIENT_ID=x\n")
+    (vault / ".gitignore").write_text(".trash/\n")   # a vault initialised before init ignored .env
+    result = run("oura.py", vault, "--from-cache")
+    assert result.returncode == 0, result.stderr
+    summary = json.loads(result.stdout)
+    assert summary["created"] == 1 and ".wgd/schema.yaml" in summary["schema"] and summary["gitignore"] is True
+    assert ".env" in (vault / ".gitignore").read_text().splitlines()
+    rel = "health/oura/2026/2026-11-16 Oura.md"
+    assert run("validate.py", vault, rel, cwd=vault).returncode == 0
+    fm, body = split_frontmatter((vault / rel).read_text())
+    assert fm["source"] == "oura" and fm["sleep_min"] == 344 and fm["bedtime"] == "2026-11-15T23:09"
+    assert fm["nap_min"] == 36 and fm["stress_high_min"] == 30 and fm["stress_summary"] == "normal"
+    assert "- workouts: strength training 06:49–08:04 (1h 15m, 408 kcal); walking 2× (30m, 80 kcal)" in body
+    assert "- naps: rest 18:01–19:54 (36m asleep)\n" in body and "- tags: coffee 15:00 (double)" in body
+    assert "- sleep contributors: deep sleep 55\n" in body and fm["oura_tags"] == ["coffee"]
+
+    text = (vault / rel).read_text().replace("tags: []\n", "").replace("<!-- wgd:oura:end -->", "<!-- wgd:oura:end -->\n\nfelt rough")
+    (vault / rel).write_text(text.replace("---\n\n#", "people: []\ntags:\n- travel\n---\n\n#", 1))
+    run("oura.py", vault, "--from-cache")   # puts hand-added fields back in schema order
+    assert json.loads(run("oura.py", vault, "--from-cache").stdout)["unchanged"] == 1
+    OURA_DAY["daily_sleep"][0]["score"] = 70
+    (vault / ".wgd/cache/oura/2026-11-16.json").write_text(json.dumps(OURA_DAY))
+    summary = json.loads(run("oura.py", vault, "--from-cache").stdout)
+    assert summary["updated"] == 1 and summary["schema"] == []
+    fm, body = split_frontmatter((vault / rel).read_text())
+    assert fm["sleep_score"] == 70 and fm["tags"] == ["travel"] and body.endswith("felt rough\n") and "score 70" in body
+
+
+def test_health_check_reports_weekly_trends_and_keeps_the_summary(vault):
+    from render import add_type
+    add_type(vault, "oura-day")
+    for i in range(35):   # five full weeks from Monday 2026-10-05; the last week sleeps much less
+        day = (date(2026, 10, 5) + timedelta(days=i)).isoformat()
+        sleep = 300 if i >= 28 else 420 + (i % 3) * 10
+        note(vault, f"health/oura/2026/{day} Oura.md", {"type": "oura-day", "start": day, **BASE, "layer": "health",
+             "source": "oura", "sleep_min": sleep, "sleep_score": 80, "stress_summary": "normal"})
+    note(vault, "notes/2026/2026-11-03 flu.md", {"type": "note", "start": "2026-11-03", **BASE, "layer": "health"})
+    note(vault, "health/oura/2026/2026-11-09 Oura.md", {"type": "oura-day", "start": "2026-11-09", **BASE,
+         "layer": "health", "source": "oura", "sleep_min": 100})   # a partial week is not the default
+    result = run("health.py", vault, "--write", cwd=vault)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["week"] == "2026-W45" and data["written"] == "created"
+    sleep = data["trackers"]["oura-day"]["metrics"]["sleep_min"]
+    assert sleep["week"] == 300 and sleep["trend"] == "down" and sleep["z"] < -1.5
+    assert data["health_notes"] == [{"path": "notes/2026/2026-11-03 flu.md", "type": "note"}]
+    rel = data["note"]
+    assert rel == "health/checks/2026/2026-11-02 Health check 2026-W45.md"
+    assert run("validate.py", vault, rel, cwd=vault).returncode == 0
+    text = (vault / rel).read_text()
+    assert "| sleep (h) | 5.0 | 7.2 |" in text and "unusually low" in text and "xychart-beta" in text
+    assert "stress summary: normal 7" in text and "[[2026-11-03 flu]]" in text
+    (vault / rel).write_text(text.replace("## summary\n", "## summary\n\nshort nights all week\n").replace(", unusually low", ""))
+    data = json.loads(run("health.py", vault, "--write", "--week", "2026-W45", cwd=vault).stdout)
+    text = (vault / rel).read_text()
+    assert data["written"] == "updated" and "short nights all week" in text and "unusually low" in text

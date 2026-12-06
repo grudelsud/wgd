@@ -26,6 +26,8 @@ Why I'm doing it is in [docs/about.md](docs/about.md), and how it works is in [d
 | `/wgd:backfill` | bring existing notes in line, batch by batch, one commit each |
 | `/wgd:tidy` | file attachments next to their notes, fix links, drop empty folders |
 | `/wgd:ask` | "when did I meet X and how do I know them?" |
+| `/wgd:oura` | import your Oura ring data, one note per day, and keep it in sync |
+| `/wgd:health-check` | a weekly health note: tracker status, trends against your own baseline, charts, and what else was going on |
 
 ## install
 
