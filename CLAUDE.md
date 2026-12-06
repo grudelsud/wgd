@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-wgd ("when grand*a died") is a personal lifelog built on Obsidian. It holds notes, people, contexts, and later bookmarks, health data and photos, all on a timeline, and lets the user query them as a graph that evolves through time.
+wgd ("when grand*a died") is a personal lifelog built on Obsidian. It holds notes, people, contexts and health data (the Oura feed and weekly health checks), and later bookmarks and photos, all on a timeline, and lets the user query them as a graph that evolves through time.
 
 - `docs/about.md` is the product vision.
 - `docs/implementation.md` is the technical direction and the prior art already reviewed.
@@ -24,16 +24,18 @@ claude --plugin-dir ~/Projects/personal/wgd                      # dev: loads sk
 claude plugin marketplace add ~/Projects/personal/wgd && claude plugin install wgd@wgd --scope project
 ```
 
+CI (`.github/workflows/tests.yml`) runs the tests on Ubuntu and macOS for every push and pull request.
+
 To release, bump `version` in `.claude-plugin/plugin.json` and push to main. `.github/workflows/release.yml` runs the tests, then tags `v<version>` and publishes a GitHub release listing the commits since the previous tag (commits starting `CI:` are left out). Commit subjects are the release notes, so write them for users.
 
-Each script under `scripts/` is a uv inline script (PyYAML) that takes the vault path as its first argument, e.g. `uv run scripts/validate.py <vault>`.
+Each script under `scripts/` is a uv inline script (PyYAML) that takes the vault path as its first argument, e.g. `uv run scripts/validate.py <vault>`. To try the Oura feed without network or credentials, put records in a test vault's `.wgd/cache/oura/<day>.json` and run `oura.py <vault> --from-cache`.
 
 ## Architecture
 
-- **The vault owns its schema.** `/wgd:init` copies `defaults/schema.yaml` to `<vault>/.wgd/schema.yaml`. From then on the vault's copy is the source of truth, and `/wgd:add-type` and `/wgd:discover` extend it. The intended order for a vault with content is init → discover → (tidy) → backfill → tidy. Nothing in `scripts/` hardcodes types or fields; everything reads the vault's schema through `wgdlib.load_schema` and `wgdlib.fields_for`, which merges the common fields with a type's overrides.
+- **The vault owns its schema.** `/wgd:init` copies `defaults/schema.yaml` to `<vault>/.wgd/schema.yaml`. From then on the vault's copy is the source of truth, and `/wgd:add-type` and `/wgd:discover` extend it. The intended order for a vault with content is init → discover → (tidy) → backfill → tidy. Nothing in `scripts/` hardcodes types or fields, except that a feed or report script names the one type it owns (`oura-day`, `health-check`); everything else reads the vault's schema through `wgdlib.load_schema` and `wgdlib.fields_for`, which merges the common fields with a type's overrides.
 - **Generated files**: `scripts/render.py` produces these from the schema, and re-running it is safe:
   - `templates/<type>.md`
-  - `views/Everything.base`: an Obsidian Base with a timeline, an ongoing view and one view per type. wgd owns this file and overwrites it when the schema changes, because Obsidian rewrites `.base` YAML itself and markers wouldn't survive. Users customise by copying it; other files in `views/` (and later the visualisation plugin's files) are theirs
+  - `views/Everything.base`: an Obsidian Base with a timeline, an ongoing view and one view per type, showing the type's `columns` if it lists them, otherwise all its own fields. wgd owns this file and overwrites it when the schema changes, because Obsidian rewrites `.base` YAML itself and markers wouldn't survive. Users customise by copying it; other files in `views/` (and later the visualisation plugin's files) are theirs
   - the type folders
   - the block between `<!-- wgd:schema:start/end -->` in the vault's `CONTRIBUTING.md`
   - the block between `<!-- wgd:start … -->` and `<!-- wgd:end -->` in the vault's `CLAUDE.md`
@@ -62,5 +64,6 @@ Each script under `scripts/` is a uv inline script (PyYAML) that takes the vault
 - Time granularity is mixed and fuzzy (`approx`, `end: ongoing`). A context such as "Ukraine war" spans time and groups dated notes.
 - `visibility: sealed` (encrypted) is reserved. The validator rejects it and skills must never read sealed note bodies.
 - Queries answer with context (what was happening around it, who was involved), not just a date.
+- Health checks compare a week only with the person's own history (previous weeks and baseline). They never diagnose or give medical advice.
 - Feeds write `source: <feed>` notes of a type the feed ships and owns. Credentials never go in the vault's git: `.env` is gitignored.
 - Deferred: the visualisation plugin, feeds other than Oura (and Oura's heart-rate samples), photos, changing or removing a type, backfill of non-markdown files.
