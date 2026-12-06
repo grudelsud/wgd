@@ -12,6 +12,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: false   # scripts declare dependencies inline, so there is no lock file to key a cache on
       - run: uv run --python 3.12 --with pytest --with pyyaml pytest tests/ -q
