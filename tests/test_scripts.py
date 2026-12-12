@@ -1,6 +1,8 @@
 """Run with: uv run --with pytest --with pyyaml pytest tests/"""
 
+import io
 import json
+import os
 from datetime import date, timedelta
 import subprocess
 import sys
@@ -15,9 +17,9 @@ from render import render  # noqa: E402
 from wgdlib import load_schema, load_yaml, split_frontmatter, validate_note  # noqa: E402
 
 
-def run(script, *args, cwd=None):
+def run(script, *args, cwd=None, env=None):
     return subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, args)],
-                          capture_output=True, text=True, cwd=cwd)
+                          capture_output=True, text=True, cwd=cwd, env={**os.environ, **(env or {})})
 
 
 def note(vault, rel, fm, body="body\n"):
@@ -346,3 +348,200 @@ def test_health_check_reports_weekly_trends_and_keeps_the_summary(vault):
     data = json.loads(run("health.py", vault, "--write", "--week", "2026-W45", cwd=vault).stdout)
     text = (vault / rel).read_text()
     assert data["written"] == "updated" and "short nights all week" in text and "unusually low" in text
+
+
+# --- music ---
+
+def extended(ts, track, artist, ms=200_000, **extra):
+    return {"ts": ts, "ms_played": ms, "master_metadata_track_name": track, "master_metadata_album_artist_name": artist,
+            "master_metadata_album_album_name": f"{artist} album", "spotify_track_uri": f"spotify:track:{track}",
+            "incognito_mode": False, "skipped": None, **extra}
+
+
+def test_music_import_keeps_music_only_and_marks_skips(vault, tmp_path):
+    export = tmp_path / "export/Spotify Extended Streaming History"
+    export.mkdir(parents=True)
+    (export / "Streaming_History_Audio_2025.json").write_text(json.dumps([
+        extended("2025-03-03T08:00:00Z", "Dawn", "Nils Frahm"),
+        extended("2025-03-03T08:04:00Z", "Says", "Nils Frahm", ms=12_000),            # a skip
+        extended("2025-03-03T09:00:00Z", "Ep 1", None, episode_name="Ep 1"),           # a podcast
+        extended("2025-03-03T10:00:00Z", "Secret", "Someone", incognito_mode=True),    # a private session
+    ]))
+    (export / "StreamingHistory_music_0.json").write_text(json.dumps([
+        {"endTime": "2025-03-03 11:00", "artistName": "Nils Frahm", "trackName": "Dawn", "msPlayed": 200000},  # day covered above
+        {"endTime": "2025-03-04 11:00", "artistName": "Bonobo", "trackName": "Kerala", "msPlayed": 240000},
+    ]))
+    result = run("music.py", vault, "--import", tmp_path / "export")
+    assert result.returncode == 0, result.stderr
+    summary = json.loads(result.stdout)
+    assert summary["plays"] == 3 and summary["dropped"] == 2 and summary["days"] == ["2025-03-03", "2025-03-04"]
+    day = [json.loads(line) for line in (vault / ".wgd/cache/music/export/2025-03-03.jsonl").read_text().splitlines()]
+    assert [(p["track"], p["skipped"]) for p in day] == [("Dawn", False), ("Says", True)]
+    assert json.loads((vault / ".wgd/cache/music/export/2025-03-04.jsonl").read_text())["ts"] == "2025-03-04T11:00:00Z"
+
+
+def recent(ts, track, artist="Bonobo"):
+    return {"played_at": ts, "track": {"type": "track", "name": track, "uri": f"spotify:track:{track}", "duration_ms": 180_000,
+                                       "artists": [{"name": artist}], "album": {"name": "Migration"}}}
+
+
+def test_music_collect_dedupes_and_records_gaps(vault):
+    import music
+    page = [recent("2026-12-07T10:00:00.120Z", "Kerala"), recent("2026-12-07T09:50:00Z", "Bambro Koyo Ganda")]
+    assert music.ingest_recent(vault, page)["new"] == 2
+    assert music.ingest_recent(vault, page) == {"new": 0, "gap": None, "weeks": []}
+    later = [recent(f"2026-12-08T{10 + i // 60:02d}:{i % 60:02d}:00Z", f"t{i}") for i in range(50)]
+    result = music.ingest_recent(vault, later)
+    assert result["new"] == 50 and result["gap"] == {"from": "2026-12-07T10:00:00Z", "to": "2026-12-08T10:00:00Z"}
+    assert music.status(vault)["gap_count"] == 1
+
+
+def http_error(code, body=None, retry_after=None):
+    import urllib.error
+    headers = {"Retry-After": str(retry_after)} if retry_after else {}
+    return urllib.error.HTTPError("https://api.spotify.com", code, "error", headers, io.BytesIO(json.dumps(body or {}).encode()))
+
+
+def test_spotify_errors_retry_rate_limits_and_stop_on_quota(monkeypatch):
+    import music
+    calls, waits = [], []
+
+    def respond(*responses):
+        def urlopen(req, timeout=None):
+            calls.append(req.full_url)
+            r = responses[len(calls) - 1]
+            if isinstance(r, Exception):
+                raise r
+            return io.BytesIO(json.dumps(r).encode())
+        monkeypatch.setattr(music.urllib.request, "urlopen", urlopen)
+
+    api = music.Spotify(token="t", sleep=waits.append)
+    respond(http_error(429, {"error": {"status": 429}}, retry_after=2), {"items": []})
+    assert api.get("/me/player/recently-played") == {"items": []} and waits == [2]
+    calls.clear()
+    respond(http_error(429, {"error": {"status": 429, "reason": "QUOTA_EXCEEDED"}}, retry_after=7200))
+    with pytest.raises(SystemExit, match="quota exceeded.*2h 0m"):
+        api.get("/me/player/recently-played")
+    assert len(calls) == 1
+    calls.clear()
+    respond(http_error(403, {"error": {"status": 403, "message": "Forbidden"}}))
+    with pytest.raises(SystemExit, match="Premium"):
+        api.get("/me/player/recently-played")
+
+
+def test_listening_week_note_reports_against_history_and_keeps_the_summary(vault):
+    cache = vault / ".wgd/cache/music"
+    (cache / "export").mkdir(parents=True)
+    for i in range(35):   # five weeks from Monday 2026-10-26, an hour of Nils Frahm a day
+        day = date(2026, 10, 26) + timedelta(days=i)
+        plays = [{"ts": f"{day}T20:{m:02d}:00Z", "track": f"Track {m}", "artist": "Nils Frahm", "album": "Spaces",
+                  "uri": f"spotify:track:{m}", "ms": 600_000, "dur": None, "skipped": False} for m in range(0, 60, 10)]
+        (cache / f"export/{day}.jsonl").write_text("".join(json.dumps(p) + "\n" for p in plays))
+    # the export stops on Sunday 2026-11-29; the week after comes from recently played, with a new artist
+    (cache / "api").mkdir()
+    api = [{"ts": f"2026-12-0{d}T08:{m:02d}:00Z", "track": "Kerala | live", "artist": "Bonobo", "album": "Migration",
+            "uri": "spotify:track:k", "ms": None, "dur": 240_000} for d in range(1, 4) for m in range(0, 50, 5)]
+    api.append({"ts": "2026-11-29T10:00:00Z", "track": "old", "artist": "Old", "album": None, "uri": "x", "ms": None, "dur": 1})
+    (cache / "api/2026-12-01.jsonl").write_text("".join(json.dumps(p) + "\n" for p in api))
+    (cache / "gaps.jsonl").write_text(json.dumps({"from": "2026-12-02T12:00:00Z", "to": "2026-12-02T18:00:00Z"}) + "\n")
+
+    utc = {"TZ": "UTC"}
+    weeks = json.loads(run("listening.py", vault, "--weeks", env=utc).stdout)
+    assert list(weeks) == ["2026-W44", "2026-W45", "2026-W46", "2026-W47", "2026-W48", "2026-W49"]
+    result = run("listening.py", vault, "--write", env=utc)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["week"] == "2026-W49" and data["written"] == "created" and data["new_artists"] == ["Bonobo"]
+    assert data["plays"] == 30 and data["listen_min"] == 120 and data["estimated"] and data["sources"] == ["spotify-api"]
+    assert data["compare"]["listen_min"]["prev4"] == 420 and data["compare"]["listen_min"]["trend"] == "down"
+    rel = "music/weeks/2026/2026-11-30 Listening 2026-W49.md"
+    assert data["note"] == rel
+    assert run("validate.py", vault, rel, cwd=vault).returncode == 0
+    fm, body = split_frontmatter((vault / rel).read_text())
+    assert fm["top_artist"] == "Bonobo" and fm["new_artists"] == 1 and fm["top_album"] == "Migration — Bonobo" and "skips" not in fm
+    assert "| 1 | Bonobo | 30 | 2.0 | new |" in body and "Kerala \\| live" in body and "> - 30× Kerala \\| live — Bonobo" in body
+    assert "No plays were collected from 2026-12-02 12:00 to 2026-12-02 18:00" in body and "xychart-beta" in body
+
+    text = (vault / rel).read_text().replace("## summary\n", "## summary\n\nBonobo all week\n").replace("---\n\n#", "tags:\n- travel\n---\n\n#", 1)
+    (vault / rel).write_text(text)
+    data = json.loads(run("listening.py", vault, "--write", "--week", "2026-W49", env=utc).stdout)
+    fm, body = split_frontmatter((vault / rel).read_text())
+    assert data["written"] in ("updated", None) and "Bonobo all week" in body and fm["tags"] == ["travel"]
+    assert json.loads(run("listening.py", vault, "--write", "--week", "2026-W49", env=utc).stdout)["written"] == "unchanged"
+
+    data = json.loads(run("listening.py", vault, "--write", "--week", "2026-W44..2026-W48", env=utc).stdout)
+    assert data["counts"] == {"created": 5}
+    fm, _ = split_frontmatter((vault / "music/weeks/2026/2026-10-26 Listening 2026-W44.md").read_text())
+    assert fm["listen_min"] == 420 and fm["skips"] == 0 and "new_artists" not in fm   # history too short to call anything new
+
+
+def track(name, artist, album="LP", uri=None, ms=200_000):
+    return {"name": name, "artists": [{"name": artist}], "album": {"name": album, "release_date": "2011-05-01"},
+            "uri": uri or f"spotify:track:{plain_id(name + artist)}", "duration_ms": ms,
+            "external_urls": {"spotify": "https://open.spotify.com/track/x"}}
+
+
+def plain_id(text):
+    return "".join(c for c in text.lower() if c.isalnum())
+
+
+class FakeSpotify:
+    def __init__(self, results):
+        self.results, self.calls = results, []
+
+    def get(self, path, params=None):
+        self.calls.append(("GET", path, params))
+        for key, items in self.results.items():
+            if key in params["q"]:
+                return {"tracks": {"items": items}}
+        return {"tracks": {"items": []}}
+
+    def request(self, method, path, params=None, body=None):
+        self.calls.append((method, path, body))
+        return {"id": "pl1", "uri": "spotify:playlist:pl1", "external_urls": {"spotify": "https://open.spotify.com/playlist/pl1"}} \
+            if path == "/me/playlists" else {"snapshot_id": "s"}
+
+
+def test_playlist_resolve_prefers_the_studio_version_and_flags_doubts():
+    import playlist
+    spotify = FakeSpotify({
+        "track:Teardrop": [track("Teardrop - Live", "Massive Attack"), track("Teardrop", "Massive Attack", "Mezzanine"),
+                           track("Teardrop", "Newton Faulkner")],
+        "track:Hallelujah": [track("Hallelujah", "Jeff Buckley", "Grace - 2011 Remaster")],
+        "track:Unknown": [],
+        "Unknown": [track("Something else", "Nobody")],
+    })
+    out = playlist.resolve(spotify, [{"artist": "Massive Attack", "track": "Teardrop"},
+                                     {"artist": "Jeff Buckley", "track": "Hallelujah"},
+                                     {"artist": "Ghost", "track": "Unknown"}], pause=0)
+    assert out[0]["match"]["album"] == "Mezzanine" and out[0]["confidence"] == "high"
+    assert out[0]["alternatives"][0]["track"] == "Teardrop - Live"
+    assert out[1]["confidence"] == "high" and out[1]["flags"] == ["remaster"]
+    assert out[2]["match"] is None and out[2]["confidence"] == "none"
+    assert spotify.calls[0][2] == {"q": "track:Teardrop artist:Massive Attack", "type": "track", "limit": 10}
+
+
+def test_playlist_create_is_private_batched_and_writes_a_note(vault):
+    import playlist
+    picks = [{"track": f"T{i}", "artist": "A", "uri": f"spotify:track:{i}", "minutes": 3.0} for i in range(120)]
+    spotify = FakeSpotify({})
+    created = playlist.create(spotify, "Quiet piano", "for\nworking", [p["uri"] for p in picks])
+    method, path, body = spotify.calls[0]
+    assert (method, path, body) == ("POST", "/me/playlists", {"name": "Quiet piano", "public": False, "description": "for working"})
+    assert [len(c[2]["uris"]) for c in spotify.calls[1:]] == [100, 20] and created["url"].endswith("/pl1")
+    rel, schema = playlist.write_note(vault, "Quiet: piano?", created, picks[:2], [{"track": "Gone", "artist": "B"}],
+                                      "40 minutes of quiet piano", "description", "2026-12-12T10:00")
+    assert rel == "music/playlists/2026-12-12 Quiet piano.md" and ".wgd/schema.yaml" in schema
+    assert run("validate.py", vault, rel, cwd=vault).returncode == 0
+    fm, body = split_frontmatter((vault / rel).read_text())
+    assert fm["url"] == "https://open.spotify.com/playlist/pl1" and fm["track_count"] == 2 and fm["minutes"] == 6
+    assert "1. T0 — A\n2. T1 — A" in body and "- Gone — B" in body and "40 minutes of quiet piano" in body
+
+
+def test_playlist_picks_and_skips():
+    import playlist
+    draft = [{"track": "a", "match": {"uri": "u1", "track": "a", "artist": "x"}, "alternatives": [{"uri": "u2", "track": "a live", "artist": "x"}], "pick": 0},
+             {"track": "b", "match": {"uri": "u3", "track": "b", "artist": "x"}, "skip": True},
+             {"track": "c", "match": None, "alternatives": []},
+             {"track": "d", "match": {"uri": "u2", "track": "a live", "artist": "x"}}]   # a duplicate
+    assert [playlist.chosen(e) and playlist.chosen(e)["uri"] for e in draft] == ["u2", None, None, "u2"]

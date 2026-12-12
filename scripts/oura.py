@@ -21,17 +21,15 @@ import argparse
 import json
 import os
 import re
-import secrets
-import subprocess
 import sys
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+import oauth
+from oauth import browser_code, ignore_dotenv, read_env, save_token
 from render import add_type
 from wgdlib import dump_frontmatter, expected_folder, fields_for, load_schema, split_frontmatter
 
@@ -41,7 +39,7 @@ TOKEN_URL = "https://api.ouraring.com/oauth/token"
 API = "https://api.ouraring.com/v2/usercollection"
 REDIRECT = os.environ.get("OURA_REDIRECT_URI", "http://localhost:8765/callback")
 SCOPES = "email personal daily heartrate tag workout session spo2 ring_configuration stress heart_health"
-TOKEN_FILE = Path.home() / ".config/wgd/oura.json"
+TOKEN_FILE = oauth.CONFIG / "oura.json"
 CACHE = ".wgd/cache/oura"
 DAY_ENDPOINTS = [
     "daily_sleep", "sleep", "daily_readiness", "daily_activity", "daily_stress", "daily_resilience",
@@ -55,80 +53,20 @@ AGGREGATE = {"walking", "houseWork"}   # auto-detected many times a day: one sum
 # --- credentials and tokens ---
 
 def credentials(vault):
-    env = dict(os.environ)
-    dotenv = Path(vault) / ".env"
-    if dotenv.exists():
-        for line in dotenv.read_text().splitlines():
-            line = line.strip()
-            if line and not line.startswith("#") and "=" in line:
-                k, v = line.split("=", 1)
-                env.setdefault(k.strip(), v.strip().strip("'\""))
-    if not env.get("OURA_CLIENT_ID") or not env.get("OURA_CLIENT_SECRET"):
+    cid, secret = read_env(vault, "OURA_CLIENT_ID", "OURA_CLIENT_SECRET")
+    if not cid or not secret:
         raise SystemExit("set OURA_CLIENT_ID and OURA_CLIENT_SECRET in the environment or the vault's .env")
-    return env["OURA_CLIENT_ID"], env["OURA_CLIENT_SECRET"]
-
-
-def ignore_dotenv(vault):
-    vault = Path(vault)
-    if not (vault / ".env").exists():
-        return False
-    gitignore = vault / ".gitignore"
-    lines = gitignore.read_text().splitlines() if gitignore.exists() else []
-    if ".env" in lines:
-        return False
-    gitignore.write_text("\n".join(lines + [".env"]) + "\n")
-    return True
-
-
-def save_token(data):
-    req = urllib.request.Request(TOKEN_URL, data=urllib.parse.urlencode(data).encode(), method="POST")
-    with urllib.request.urlopen(req) as r:
-        tok = json.load(r)
-    tok["obtained_at"] = int(time.time())
-    TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
-    TOKEN_FILE.write_text(json.dumps(tok, indent=2))
-    os.chmod(TOKEN_FILE, 0o600)
-    return tok
+    return cid, secret
 
 
 def authorize(cid, secret):
-    state, got = secrets.token_urlsafe(16), {}
-
-    class Callback(BaseHTTPRequestHandler):
-        def do_GET(self):
-            got.update({k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).items()})
-            self.send_response(200)
-            self.end_headers()
-            self.wfile.write(b"wgd: Oura is connected, you can close this tab.")
-
-        def log_message(self, *args):
-            pass
-
-    url = AUTH_URL + "?" + urllib.parse.urlencode(
-        {"response_type": "code", "client_id": cid, "redirect_uri": REDIRECT, "scope": SCOPES, "state": state})
-    print(f"Approve wgd in the browser. If it did not open, visit:\n{url}", file=sys.stderr, flush=True)
-    subprocess.run(["open", url], capture_output=True)
-    port = urllib.parse.urlparse(REDIRECT).port or 80
-    server = HTTPServer(("localhost", port), Callback)
-    while "code" not in got and "error" not in got:
-        server.handle_request()
-    if got.get("state") != state or "code" not in got:
-        raise SystemExit(f"Oura authorisation failed: {got.get('error', 'state mismatch')}")
-    save_token({"grant_type": "authorization_code", "code": got["code"], "redirect_uri": REDIRECT,
-                "client_id": cid, "client_secret": secret})
+    code = browser_code(AUTH_URL, {"response_type": "code", "client_id": cid, "scope": SCOPES}, REDIRECT, "Oura")
+    save_token(TOKEN_URL, {"grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT,
+                           "client_id": cid, "client_secret": secret}, TOKEN_FILE)
 
 
 def access_token(cid, secret):
-    if not TOKEN_FILE.exists():
-        raise SystemExit("not connected to Oura: run with --auth first")
-    tok = json.loads(TOKEN_FILE.read_text())
-    if time.time() < tok["obtained_at"] + tok.get("expires_in", 0) - 60:
-        return tok["access_token"]
-    try:
-        return save_token({"grant_type": "refresh_token", "refresh_token": tok.get("refresh_token", ""),
-                           "client_id": cid, "client_secret": secret})["access_token"]
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f"Oura token refresh failed (HTTP {e.code}): run with --auth again")
+    return oauth.access_token(TOKEN_URL, TOKEN_FILE, "Oura", client_id=cid, client_secret=secret)
 
 
 # --- fetching and the cache ---

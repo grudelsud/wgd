@@ -121,7 +121,7 @@ Schema additions that came with them: a `number` field kind, and an optional `co
 ## deferred
 
 - **Sealed notes**: encrypt the body only, for example with age, and keep the frontmatter plain so the timeline still works.
-- **More trackers and feeds**: other wearables, and Oura's heart-rate samples, which the feed doesn't fetch yet.
+- **More trackers and feeds**: other wearables, and Oura's heart-rate samples, which the feed doesn't fetch yet. Music (Spotify, then ListenBrainz) is planned in `plan-spotify.md`.
 - **Photos**: linked through `source_ref`, never copied into git.
 - **Visualisation plugin**: `start`/`end`/`approx` place items on the timeline, `layer` switches layers on and off, and `contexts`/`people` become graph edges.
 - **Changing or removing a type** after it has been added.

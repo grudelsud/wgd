@@ -15,6 +15,7 @@ Read `CONTRIBUTING.md` and `.wgd/schema.yaml` first. They define the types, fold
 - Text or a tag: one note, or several if the text clearly describes several things.
 - A URL: a bookmark, which is a `note` with `url` unless the schema has a better type. Fetch the page title if you can. Record why it was saved if the user said.
 - No argument: every file in `inbox/`. A markdown file becomes the note body. Any other file moves to `attachments/<note name>/` and the note embeds it with `![[file]]`.
+- A request for a playlist ("make a playlist of …", a tracklist with "put this on Spotify"), or an `inbox/` file that is a list of tracks or artists: don't make a note. Hand it to the `/wgd:playlist` skill with the same text or the file, which records the playlist itself. When processing `inbox/`, list such files separately and ask before turning them into playlists.
 
 ## 2. Fill the frontmatter
 

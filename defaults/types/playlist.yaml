@@ -1,0 +1,18 @@
+playlist:
+  description: a Spotify playlist made by /wgd:playlist, with the prompt or source behind it and its tracklist; start is the day it was made. The block between <!-- wgd:playlist:start/end --> is the tracklist as created; Spotify's copy may change after that
+  folder: "music/playlists"
+  default_layer: life
+  columns: [track_count, minutes, made_from, url]
+  fields:
+    url:
+      kind: url
+      description: the playlist on Spotify
+    track_count:
+      kind: number
+    minutes:
+      kind: number
+      description: total length when created
+    made_from:
+      kind: enum
+      values: [tracklist, url, description, listening, other]
+      description: a pasted tracklist, a page with a tracklist, a description of the mood or occasion, your own listening history, or something else

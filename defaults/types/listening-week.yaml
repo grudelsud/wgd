@@ -1,0 +1,37 @@
+listening-week:
+  description: one ISO week of music listening, written by /wgd:music-week from the Spotify data export and recently played; start is the Monday and end the Sunday. The summary is written by Claude, the block between <!-- wgd:music:start/end --> is generated
+  folder: "music/weeks/{yyyy}"
+  default_layer: life
+  columns: [listen_min, plays, artists, new_artists, top_artist, top_album]
+  fields:
+    end:
+      required: true
+      description: the Sunday of the week
+    listen_min:
+      kind: number
+      description: minutes listened, skipped plays included
+    plays:
+      kind: number
+      description: plays of 30 seconds or more
+    skips:
+      kind: number
+      description: plays under 30 seconds or skipped; only known for weeks covered by the data export
+    tracks:
+      kind: number
+      description: different tracks played
+    artists:
+      kind: number
+      description: different artists played
+    new_artists:
+      kind: number
+      description: artists heard for the first time, counted once the history reaches four weeks back
+    top_artist:
+      kind: text
+    top_album:
+      kind: text
+    sources:
+      kind: list
+      description: spotify-export, spotify-api
+    estimated:
+      kind: bool
+      description: true when minutes include recently-played tracks, which count at full length
