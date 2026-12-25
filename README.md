@@ -60,4 +60,4 @@ Skills (`skills/*/SKILL.md`) do the judgement, and the scripts in `scripts/` do 
 
 ## not yet
 
-The timeline and graph visualisation, music discovery, feeds other than Oura and Spotify, photos, encrypted (`sealed`) notes, and changing or removing a type. See [docs/plan.md](docs/plan.md).
+The timeline and graph visualisation, music discovery, feeds other than Oura and Spotify, photos, encrypted (`sealed`) notes, and changing or removing a type. See [the plans](docs/README.md).

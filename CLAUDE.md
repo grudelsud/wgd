@@ -8,7 +8,7 @@ wgd ("when grand*a died") is a personal lifelog built on Obsidian. It holds note
 
 - `docs/about.md` is the product vision.
 - `docs/implementation.md` is the technical direction and the prior art already reviewed.
-- `docs/plan.md` is the current phase 1 plan.
+- `docs/README.md` is the index of the plans and their state: `docs/plans/core.md` for the schema and managing content, and one file per plugin (feed, report or view) in `docs/plans/plugins/`. Keep the index's state column current. `about.md` and `implementation.md` are the user's own free-form notes; don't restructure them.
 
 **This repo is the tool, never the content.** It is a Claude Code plugin named `wgd` that gets installed into a separate Obsidian vault. Never create vault content (notes, people, contexts) in this repo. Test vaults go in temp directories.
 
@@ -70,4 +70,4 @@ Each script under `scripts/` is a uv inline script (PyYAML) that takes the vault
 - Queries answer with context (what was happening around it, who was involved), not just a date.
 - Health checks compare a week only with the person's own history (previous weeks and baseline). They never diagnose or give medical advice.
 - Feeds write `source: <feed>` notes of a type the feed ships and owns. Credentials never go in the vault's git: `.env` is gitignored.
-- Deferred: the visualisation plugin, feeds other than Oura and Spotify (and Oura's heart-rate samples), music discoveries and exploration (`docs/plan-spotify.md`, 0.4.0), ListenBrainz (0.5.0), photos, changing or removing a type, backfill of non-markdown files.
+- Deferred: the visualisation plugin, feeds other than Oura and Spotify (and Oura's heart-rate samples), music discoveries and exploration (`docs/plans/plugins/music.md`, 0.4.0), ListenBrainz (0.5.0), photos, changing or removing a type, backfill of non-markdown files.

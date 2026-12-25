@@ -1,6 +1,6 @@
-# plan: phase 1
+# plan: core
 
-Phase 1 is the smallest wgd that can be installed into any Obsidian vault, empty or already full, and then structure it, ingest content and answer questions. It shipped as 0.1.0. 0.2.0 added the first feed (Oura) and a weekly health check, described under [feeds and reports](#feeds-and-reports). Visualisation, photos and encryption come later. The schema is shaped so they can be added without migrating notes.
+Core is the smallest wgd that can be installed into any Obsidian vault, empty or already full, and then structure it, ingest content and answer questions. It shipped as 0.1.0. Feeds, reports and the visualisation are [plugins](../README.md), each with its own plan. Photos and encryption come later. The schema is shaped so they can be added without migrating notes.
 
 ## principles
 
@@ -100,30 +100,16 @@ All skills follow the vault's `CONTRIBUTING.md` and run `scripts/validate.py` af
   - proposes removing empty folders
   - commits once as `wgd: tidy`
 
-## feeds and reports
+## what core gives plugins
 
-Added in 0.2.0. A skill that writes its own kind of note ships the type in `defaults/types/` and adds it to the vault's schema the first time it runs, so it needs no `/wgd:add-type`. Its script owns the type's fields and a block between markers in each note, and anything else the user writes in the note is kept.
+A skill that writes its own kind of note ships the type in `defaults/types/` and adds it to the vault's schema the first time it runs, so it needs no `/wgd:add-type`. Its script owns the type's fields and a block between markers in each note, and anything else the user writes in the note is kept.
 
-- **`/wgd:oura`**: imports Oura ring data as one `oura-day` note per day in `health/oura/{yyyy}/`.
-  - signs in with OAuth; the client id and secret come from the vault's `.env`, and the tokens are kept in `~/.config/wgd/oura.json`, outside the vault
-  - caches raw API records per day in `.wgd/cache/oura/`, so notes can be rewritten without fetching (`rebuild`)
-  - the first run imports everything since the ring was set up; later runs start three days before the last day imported, because Oura revises recent days
-  - the frontmatter holds flat number fields (scores, sleep durations and stages, heart rate, HRV, temperature, steps, calories, stress, SpO2, cardiovascular age) and `oura_tags`; the body has naps, workouts (walking and housework folded into one line each), tags and the contributors behind each score
-  - commits once per sync
-- **`/wgd:health-check [week]`**: writes one `health-check` note per ISO week in `health/checks/{yyyy}/`.
-  - a tracker is any health-layer type with number fields, and its metrics are the numeric `columns`, so later feeds are picked up without changes
-  - reports each tracker's status (current or stale), and compares the week with the four weeks before and with the person's own baseline, flagging unusual weeks
-  - the generated block holds the tables and mermaid `xychart-beta` charts; Claude writes the summary above it from what else was going on that week (health notes, Oura tags, overlapping notes and contexts) and sets `status` (`good`, `steady`, `watch`, `no-data`)
-  - never diagnoses or gives medical advice
-
-Schema additions that came with them: a `number` field kind, and an optional `columns` list per type that chooses what its view in `views/Everything.base` shows.
+Two parts of the schema exist mainly for this: the `number` field kind, and an optional `columns` list per type that chooses what its view in `views/Everything.base` shows.
 
 ## deferred
 
 - **Sealed notes**: encrypt the body only, for example with age, and keep the frontmatter plain so the timeline still works.
-- **More trackers and feeds**: other wearables, and Oura's heart-rate samples, which the feed doesn't fetch yet. Spotify listening and playlists are built; music discovery and ListenBrainz are planned in `plan-spotify.md`.
 - **Photos**: linked through `source_ref`, never copied into git.
-- **Visualisation plugin**: `start`/`end`/`approx` place items on the timeline, `layer` switches layers on and off, and `contexts`/`people` become graph edges.
 - **Changing or removing a type** after it has been added.
 - **Backfill of non-markdown files.**
 

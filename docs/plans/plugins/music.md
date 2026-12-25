@@ -1,6 +1,6 @@
 # plan: music
 
-A music feed for wgd, built like Oura: scripts own the types and a generated block in each note, and skills hold the judgement. It ships inside the wgd plugin, because it needs `wgdlib`, `render.add_type`, `query.py` and the vault's schema.
+A music feed for wgd, built like [Oura](oura.md): scripts own the types and a generated block in each note, and skills hold the judgement. It ships inside the wgd plugin, because it needs `wgdlib`, `render.add_type`, `query.py` and the vault's schema.
 
 | release | what | source |
 |---|---|---|
@@ -132,6 +132,8 @@ The tests use fixtures, with no network:
 ## 0.4.0 discover
 
 **The approach is not decided.** What follows is a first sketch, to be reviewed before anything is built.
+
+> **Note (2026-12-25), not planned yet:** discovery should be a proper tool, not only based on plays. It would monitor some feeds, for example Stereogum and Pitchfork, and make a monthly or bi-weekly playlist of things and new releases to listen to. The point is to avoid the cold shower of Pitchfork's top albums at the end of the year, and barely knowing a handful of them.
 
 ### type `music-discovery`
 
