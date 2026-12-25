@@ -28,6 +28,9 @@ Why I'm doing it is in [docs/about.md](docs/about.md), and how it works is in [d
 | `/wgd:ask` | "when did I meet X and how do I know them?" |
 | `/wgd:oura` | import your Oura ring data, one note per day, and keep it in sync |
 | `/wgd:health-check` | a weekly health note: tracker status, trends against your own baseline, charts, and what else was going on |
+| `/wgd:music-sync` | import your Spotify listening: recent plays, the data export, and an optional hourly collector |
+| `/wgd:music-week` | a weekly listening note: hours, top artists, what's new, and what else was going on |
+| `/wgd:playlist` | a private Spotify playlist from a tracklist, a web page, a description or your own listening |
 
 ## install
 
@@ -57,4 +60,4 @@ Skills (`skills/*/SKILL.md`) do the judgement, and the scripts in `scripts/` do 
 
 ## not yet
 
-The timeline and graph visualisation, Oura and other feeds, photos, encrypted (`sealed`) notes, and changing or removing a type. See [docs/plan.md](docs/plan.md).
+The timeline and graph visualisation, music discovery, feeds other than Oura and Spotify, photos, encrypted (`sealed`) notes, and changing or removing a type. See [docs/plan.md](docs/plan.md).

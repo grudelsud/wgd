@@ -4,8 +4,8 @@ A music feed for wgd, built like Oura: scripts own the types and a generated blo
 
 | release | what | source |
 |---|---|---|
-| 0.3.0 listen (built) | import plays, weekly listening note | Spotify: data export + Web API |
-| 0.4.0 make and discover | playlists, discoveries, exploration | Spotify Web API, web search |
+| 0.3.0 listen and playlists (built) | import plays, weekly listening note, playlists | Spotify: data export + Web API |
+| 0.4.0 discover (approach open) | discoveries, exploration | Spotify Web API, web search |
 | 0.5.0 ListenBrainz | complete play history, old Last.fm scrobbles, recommendations | ListenBrainz |
 
 Podcasts are left out everywhere. Last.fm is parked: its API key needs a paid account.
@@ -18,7 +18,7 @@ music/discoveries/         music-discovery    an artist, album or track to explo
 music/playlists/           playlist           a playlist wgd made, with the prompt behind it
 ```
 
-All three types have layer `life`, so `/wgd:health-check` doesn't pick them up as trackers.
+`music-discovery` comes with 0.4.0. All three types have layer `life`, so `/wgd:health-check` doesn't pick them up as trackers.
 
 ## Spotify: what the Personal tier allows
 
@@ -51,7 +51,7 @@ These limits were checked on 2026-12-12 against the Personal OpenAPI spec (https
   - the API cache keeps only the fields the notes need
   - API responses are reduced by the script before Claude sees them
 
-## 0.3.0 listen
+## 0.3.0 listen and playlists
 
 ### `scripts/music.py`
 
@@ -66,7 +66,7 @@ music.py VAULT --install-collector        run --collect hourly with launchd; --r
 Notes are written by `listening.py`, below.
 
 - **Cache:** `.wgd/cache/music/<source>/<yyyy-mm-dd>.jsonl`, one play per line, with `source` either `export` or `api`. Each play keeps `ts`, `ms_played` (if known), track, artist, album and track URI. The cache is gitignored.
-- **One source per day:** the export wins on any day it covers, and the API fills days after the export's last day. Plays are never merged within a day.
+- **Which source counts:** the export up to its last play, then API plays after that, even on the same day. API plays from before the export's last play are ignored.
 - **Export:**
   - reads `Streaming_History_Audio_*.json` (extended history) or `StreamingHistory_music_*.json` (account data: the last year, no IDs, arrives in about 5 days); the extended history wins on days both cover
   - drops podcast episodes and audiobooks
@@ -105,31 +105,33 @@ Notes are written by `listening.py`, below.
   After an import it offers to backfill past weeks, asks for the range, and commits once per year.
 - **`/wgd:music-week [week]`** runs `listening.py --write` and writes `## summary` above the block, in 3 to 6 bullets, using what else happened that week (`query.py --from --to`). It names gaps, and offers to sync first if the cache is stale.
 
-### tests
-
-The tests use fixtures, with no network:
-
-- export files, including a podcast, an incognito play and a skip
-- recently-played pages that overlap the export, testing which source wins each day
-- the week figures, including first-ever artists and a partial week
-- note output
-- 429 and 403 handling, with a fake HTTP layer
-
-## 0.4.0 make and discover
-
-### `/wgd:playlist <text | url | "discoveries">`
+### `/wgd:playlist <tracklist | file | url | description>`
 
 - **Input:**
-  - a pasted tracklist
+  - a pasted tracklist, or a file of tracks (e.g. in `inbox/`)
   - a URL whose page has a tracklist
   - a description, such as "40 minutes of quiet piano for working, mostly things I already like"
-  - your `to-listen` discoveries
+  - your own listening history, such as "my most played of November"
 - **Resolve:** Claude turns the input into a JSON draft of `{artist, track, album}`. A description is turned into tracks from your listening history and web search. `playlist.py VAULT --resolve DRAFT` (built) searches each one and prints the match, a confidence, and what didn't match. Live versions, covers and remasters are flagged.
 - **Confirm:** the skill shows that table, and nothing is created before you say yes.
 - **Create:** `playlist.py VAULT --create DRAFT --name NAME` (built) creates a **private** playlist. It never changes or deletes existing playlists.
 - **Record:** a `playlist` note in `music/playlists/`, with the playlist URL as `source_ref`, the prompt or source text, and the input lines. It's committed as `playlist: <name>`.
 
 When capture gets text that asks for a playlist ("make a playlist from …"), it offers `/wgd:playlist` instead of writing a note.
+
+### tests
+
+The tests use fixtures, with no network:
+
+- export files, including a podcast, an incognito play and a skip
+- recently-played pages that overlap the export, testing which source counts
+- the week figures, including first-ever artists and a partial week
+- note output
+- 429 and 403 handling, with a fake HTTP layer
+
+## 0.4.0 discover
+
+**The approach is not decided.** What follows is a first sketch, to be reviewed before anything is built.
 
 ### type `music-discovery`
 
@@ -152,7 +154,7 @@ This is one note per artist, album or track to explore. It's for a friend's tip,
 2. **Candidates:** from web search (reviews, "if you like X", label rosters, year-end lists) and Claude's own knowledge. Each gets a one-line reason tied to something you play.
 3. **Verify:** each candidate is resolved with `--resolve`. Anything that doesn't resolve is dropped, and so is anything already in your history or discoveries.
 4. **Choose:** you keep some, and each becomes a `music-discovery` with `status: to-listen`. Rejected ones go to `.wgd/cache/music/suggested.json`, so they aren't suggested again.
-5. Offer a playlist made from the ones you kept.
+5. Offer a playlist made from the ones you kept. `/wgd:playlist` also takes your `to-listen` discoveries as input.
 
 ## 0.5.0 ListenBrainz
 
