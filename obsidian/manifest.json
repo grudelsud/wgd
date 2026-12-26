@@ -1,0 +1,9 @@
+{
+  "id": "wgd-timeline",
+  "name": "wgd timeline",
+  "version": "0.1.0",
+  "minAppVersion": "1.8.0",
+  "description": "A read-only vertical timeline of a wgd vault: layers as columns, contexts as bars, people as threads.",
+  "author": "grudelsud",
+  "isDesktopOnly": false
+}

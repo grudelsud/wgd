@@ -1,6 +1,6 @@
 # plan: visualisation
 
-Groundwork: requirements, research and a proposed layout. An HTML prototype with made-up notes has been tried; the plugin itself isn't started.
+Groundwork: requirements, research and a proposed layout. The first version of the plugin is built, in `obsidian/`, and is being tried on a real vault. It isn't released.
 
 An Obsidian plugin that shows the vault as a timeline and a connected graph at once: a graph that evolves through time.
 
@@ -85,10 +85,22 @@ Proposed, not confirmed yet:
 - **The contexts list has a search**, because it grows too.
 - **Narrow panes** show one column in full and shrink the others to dots; tapping a header switches.
 
+## first version (2026-12-25)
+
+A view of its own, built in this repo and linked into a vault while it's being worked on. It reads the schema and the notes' frontmatter, never their text, and writes nothing to the vault. It has the five zooms, layer columns, context bars, the control panel, the people selector and a details panel that opens the note.
+
+What a real vault changed (about 310 notes, 12 contexts, 52 people and 560 days of Oura, 2003 to 2027):
+
+- Sized by content, the month view is about 12 screens. The tallest month fills half of one.
+- A type with a number field and mostly consecutive days becomes a strip, whatever it's called.
+- Notes can be in the future, so a line marks today and the view opens there.
+- Half the people have no start date, so the selector is the only way to reach them.
+- Few notes cross layers (7 of the 149 with a context), so those lines are rare. Lines to a context far from the note's date show only on hover.
+- Work has four contexts at once at its busiest, which leaves little width for titles. Widening the column helps.
+
 ## open decisions
 
-- Whether it lives in this repo or its own. It's an Obsidian plugin, so it's built and installed separately from the Claude Code one.
-- What the smallest useful first version is.
-- Whether it's a view of its own or a Bases view, which would come with Obsidian's own filters.
+- Whether it moves to its own repo when released. Obsidian's community directory expects `manifest.json` at the root and tags without a `v`.
+- Whether to offer a Bases view later, which would come with Obsidian's own filters.
 - What the year view shows. Dots say how busy a year was, not what mattered, and nothing in the schema marks a note as important.
 - How long-running contexts are drawn, so that a job or a war lasting years doesn't dominate its column.

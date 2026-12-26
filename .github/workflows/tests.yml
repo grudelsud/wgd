@@ -18,3 +18,17 @@ jobs:
         with:
           enable-cache: false   # scripts declare dependencies inline, so there is no lock file to key a cache on
       - run: uv run --python 3.12 --with pytest --with pyyaml pytest tests/ -q
+
+  obsidian:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: obsidian
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - run: npm test

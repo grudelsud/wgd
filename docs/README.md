@@ -11,7 +11,7 @@
 | [oura](plans/plugins/oura.md) | daily notes from the Oura ring | built (0.2.0) |
 | [health check](plans/plugins/health-check.md) | weekly report across health trackers | built (0.2.0) |
 | [music](plans/plugins/music.md) | Spotify listening and playlists, discovery, ListenBrainz | listening and playlists built (0.3.0); discovery open |
-| [visualisation](plans/plugins/visualisation.md) | timeline and graph inside Obsidian | next; research and proposed layout done |
+| [visualisation](plans/plugins/visualisation.md) | timeline and graph inside Obsidian | first version built, being tried on a real vault |
 
 Ideas without a plan: LinkedIn connections, photos.
 

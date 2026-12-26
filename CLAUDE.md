@@ -19,6 +19,10 @@ uv run --with pytest --with pyyaml pytest tests/                 # all tests
 uv run --with pytest --with pyyaml pytest tests/ -k apply        # a single test
 claude plugin validate .                                         # check the plugin manifest
 
+cd obsidian && npm ci                                            # the Obsidian plugin: set up once
+npm run dev                                                      # rebuild main.js on every change
+npm run build && npm test                                        # type-check, bundle, test
+
 # use the plugin on a vault, running from inside the vault
 claude --plugin-dir ~/Projects/personal/wgd                      # dev: loads skills from this repo
 claude plugin marketplace add ~/Projects/personal/wgd && claude plugin install wgd@wgd --scope project
@@ -59,6 +63,7 @@ Each script under `scripts/` is a uv inline script (PyYAML) that takes the vault
   Skills that own a type ship it in `defaults/types/` and add it to the vault's schema with `render.add_type`.
 
   Skills find the scripts as `<skill base dir>/../../scripts`.
+- **The Obsidian plugin** (`obsidian/`, id `wgd-timeline`) is separate from the Claude Code plugin and has its own version in `manifest.json`. It is read-only: it reads `.wgd/schema.yaml` and frontmatter through Obsidian's cache, never note bodies. `dates.ts`, `model.ts` and `layout.ts` are pure and tested with `node --test`; `timeline.ts` draws and knows nothing about Obsidian; `main.ts` connects the two. Types and layers come from the schema, so don't name any in the code. For development, link the folder into a vault as `.obsidian/plugins/wgd-timeline`; `main.js`, `data.json` and `node_modules` are gitignored.
 - **Git is the revision log.** Every skill that writes ends with a commit in the vault, and a backfill commits once per batch so it can be reverted.
 - **Dates** are partial ISO strings (`2019`, `2019-03`, `2019-03-12T10:00`), and the length of the string gives the precision. YAML is loaded with timestamps turned off (`wgdlib._StrLoader`) so dates stay strings the way Obsidian writes them. `query.py` compares spans by padding partial dates to their lowest and highest possible moments.
 - **Frontmatter is flat** (scalars and lists only), because Obsidian Properties and Bases can't handle nested objects. Links in frontmatter are quoted `"[[Name]]"`.
@@ -70,4 +75,4 @@ Each script under `scripts/` is a uv inline script (PyYAML) that takes the vault
 - Queries answer with context (what was happening around it, who was involved), not just a date.
 - Health checks compare a week only with the person's own history (previous weeks and baseline). They never diagnose or give medical advice.
 - Feeds write `source: <feed>` notes of a type the feed ships and owns. Credentials never go in the vault's git: `.env` is gitignored.
-- Deferred: the visualisation plugin, feeds other than Oura and Spotify (and Oura's heart-rate samples), music discoveries and exploration (`docs/plans/plugins/music.md`, 0.4.0), ListenBrainz (0.5.0), photos, changing or removing a type, backfill of non-markdown files.
+- Deferred: feeds other than Oura and Spotify (and Oura's heart-rate samples), music discoveries and exploration (`docs/plans/plugins/music.md`, 0.4.0), ListenBrainz (0.5.0), photos, changing or removing a type, backfill of non-markdown files.
