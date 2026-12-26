@@ -13,6 +13,8 @@
 #
 # A type's `fields` add new fields or override keys of a common field.
 # `folder` may use {yyyy} and {mm}, taken from `start`.
+# `colors` (optional, on `layer`) sets a layer's colour in the timeline, as a quoted hex value,
+# e.g. colors: {life: "#e09a00"}.
 # `columns` (optional) lists the fields shown in the type's view in views/Everything.base.
 
 version: 1

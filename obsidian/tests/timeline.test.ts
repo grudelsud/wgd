@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { dayNumber, formatDate, parseDate, periodEnd, periodStart, ZOOMS } from "../src/dates.ts";
 import { layout, type LayoutOptions } from "../src/layout.ts";
 import { buildModel, type RawNote } from "../src/model.ts";
+import { textOn } from "../src/color.ts";
 import { NOW, resolverFor, sample, schema } from "./sample.ts";
 
 const notes = sample(), model = buildModel(notes, schema, resolverFor(notes), NOW);
@@ -87,4 +88,21 @@ test("thousands of notes lay out quickly", () => {
 test("an empty vault still lays out", () => {
   const m = buildModel([], schema, () => null, NOW);
   assert.ok(layout({ model: m, items: [], contexts: [], layers: m.layers, width: 800, zoom: "month", narrow: false, focus: null, collapse: true, strips: true }).height > 0);
+});
+
+test("layers come from the schema, and a removed one never hides a note", () => {
+  const s = { common: { layer: { values: ["family", "work", "garden"], colors: { garden: "#3a8f4d", work: "red;x", family: null } } }, types: { note: { default_layer: "life" }, plant: { default_layer: "garden" }, context: { default_layer: "life" } } };
+  const raw: RawNote[] = [["a", "note", "work"], ["b", "plant", undefined], ["c", "plant", "life"], ["d", "note", "life"], ["e", "context", "life"]].map(([n, type, layer]) => ({ path: `${n}.md`, name: n!, fm: { type, layer, start: "2026-05" } }));
+  const m = buildModel(raw, s, () => null, NOW), L = lay({ model: m, items: m.items, contexts: m.contexts, layers: m.layers });
+  assert.deepEqual(L.columns.map((c) => c.layer), ["family", "work", "garden"]);
+  assert.deepEqual(Object.fromEntries(m.items.map((i) => [i.title, i.layer])), { a: "work", b: "garden", c: "garden", d: "family" });
+  assert.equal(L.places.size, 4);
+  assert.equal(L.bars.length, 1);
+  assert.equal(m.unknownLayer, 3);
+  assert.deepEqual([...m.colors], [["garden", "#3a8f4d"]], "only hex colours are used");
+});
+
+test("text stays readable on a chosen colour", () => {
+  assert.equal(textOn("#ffe066"), "#1b1c18");
+  assert.equal(textOn("#123"), "#fff");
 });

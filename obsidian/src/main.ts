@@ -10,6 +10,7 @@ const VIEW = "wgd-timeline", SCHEMA = ".wgd/schema.yaml";
 class TimelineView extends ItemView {
   private timeline: Timeline | null = null;
   private saved: Partial<Saved> = {};
+  private schemaTime = 0;
   navigation = false;
 
   getViewType() { return VIEW; }
@@ -24,7 +25,14 @@ class TimelineView extends ItemView {
     this.registerEvent(this.app.vault.on("delete", refresh));
     this.registerEvent(this.app.vault.on("rename", refresh));
     this.registerInterval(window.setInterval(refresh, 30 * 60 * 1000));   // so "today" moves on overnight
+    // Obsidian raises no event for files in hidden folders, so watch the schema's modified time.
+    this.registerInterval(window.setInterval(() => void this.schemaChanged().then((yes) => { if (yes) refresh(); }), 3000));
     await this.load_();
+  }
+
+  private async schemaChanged() {
+    const time = (await this.app.vault.adapter.stat(SCHEMA).catch(() => null))?.mtime ?? 0;
+    return time !== this.schemaTime;
   }
 
   async onClose() { this.timeline?.destroy(); this.timeline = null; }
@@ -43,6 +51,7 @@ class TimelineView extends ItemView {
 
   private async load_() {
     let schema: Schema | null = null;
+    this.schemaTime = (await this.app.vault.adapter.stat(SCHEMA).catch(() => null))?.mtime ?? 0;
     try { schema = parseYaml(await this.app.vault.adapter.read(SCHEMA)) as Schema; } catch { /* handled below */ }
     if (!this.timeline) return;
     if (!schema?.types) { this.timeline.message(`This vault has no readable ${SCHEMA}. Run /wgd:init in it first.`); return; }

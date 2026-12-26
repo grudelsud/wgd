@@ -1,6 +1,7 @@
 // The timeline itself: drawing, the filters, the people selector and the details panel.
 // Knows nothing about Obsidian; main.ts passes in what it needs through Host.
 
+import { textOn } from "./color.ts";
 import { formatDate, formatDay, MONTHS, periodName, periodStart, toDate, ZOOMS, type Zoom } from "./dates.ts";
 import { layout, type Layout, type Place } from "./layout.ts";
 import type { Context, Item, Model, Person } from "./model.ts";
@@ -103,7 +104,11 @@ export class Timeline {
   };
   // Not <button>: themes style those heavily, and its content can't hold a sticky label.
   private button = (cls: string, label: string | Node, attrs: Attrs = {}) => this.h("div", cls, { role: "button", tabindex: 0, ...attrs }, label);
-  private tint(layer: string) { return `--c:var(--wgd-${(this.model?.layers.indexOf(layer) ?? 0) % 8})`; }
+  private color = (layer: string) => this.model?.colors.get(layer) ?? `var(--wgd-${Math.max(0, this.model?.layers.indexOf(layer) ?? 0) % 8})`;
+  private tint(layer: string) {
+    const own = this.model?.colors.get(layer);
+    return `--c:${this.color(layer)}${own ? `;--on:${textOn(own)}` : ""}`;
+  }
   private svg(tag: string, attrs: Attrs) {
     const e = this.doc.createElementNS(SVG, tag);
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
@@ -288,7 +293,7 @@ export class Timeline {
 
   private lines(shown: Place[], top: number, view: number) {
     const L = this.L!, m = this.model!, a = this.active(), under: Element[] = [], over: Element[] = [];
-    const bars = new Map(L.bars.map((b) => [b.ctx.id, b])), color = (layer: string) => `var(--wgd-${m.layers.indexOf(layer) % 8})`;
+    const bars = new Map(L.bars.map((b) => [b.ctx.id, b])), color = this.color;
     if (this.state.strips) for (const feed of m.feeds) {
       const c = L.columns.find((k) => k.layer === feed.layer);
       if (!c || c.slim) continue;
@@ -436,7 +441,8 @@ export class Timeline {
       group("Types", false, ...m.types.map((t) => this.check(cap(t), !s.hiddenTypes.includes(t), "hiddenTypes", t))),
       group("Display", true, this.check("Always show context lines", s.lines, "flag", "lines"), this.check("Collapse quiet periods", s.collapse, "flag", "collapse"),
         ...(m.feeds.length ? [this.check(`Daily strips (${m.feeds.map((f) => f.metric.replace(/_/g, " ")).join(", ")})`, s.strips, "flag", "strips")] : [])),
-      ...(m.undated ? [h("p", "muted", {}, `${plural(m.undated, "note")} without a usable start date ${m.undated === 1 ? "isn't" : "aren't"} shown.`)] : []));
+      ...(m.undated ? [h("p", "muted", {}, `${plural(m.undated, "note")} without a usable start date ${m.undated === 1 ? "isn't" : "aren't"} shown.`)] : []),
+      ...(m.unknownLayer ? [h("p", "muted", {}, `${plural(m.unknownLayer, "note")} ${m.unknownLayer === 1 ? "uses" : "use"} a layer the schema doesn't list, and ${m.unknownLayer === 1 ? "is" : "are"} shown in another column.`)] : []));
   }
 
   private openPeople() {
@@ -457,7 +463,7 @@ export class Timeline {
     const list = m.people.filter((p) => fold(p.name).includes(q)).sort(by), here = q ? [] : list.filter((p) => p.items.some((i) => i.at <= to && i.at >= from)).slice(0, NEAREST);
     const row = (p: Person) => {
       const svg = this.svg("svg", { viewBox: "0 0 200 7", preserveAspectRatio: "none", "aria-hidden": "true" });
-      svg.append(this.svg("path", { d: "M0 3.5H200", class: "track" }), ...p.items.map((t) => this.svg("rect", { x: 198 - ((t.at - first) / span) * 198, y: 0, width: 2, height: 7, fill: `var(--wgd-${m.layers.indexOf(t.layer) % 8})` })));
+      svg.append(this.svg("path", { d: "M0 3.5H200", class: "track" }), ...p.items.map((t) => this.svg("rect", { x: 198 - ((t.at - first) / span) * 198, y: 0, width: 2, height: 7, fill: this.color(t.layer) })));
       return this.button("who", this.h("span", "", {}, p.name, this.h("small", "", {}, plural(p.items.filter((i) => i.id !== p.id).length, "note"))), { "data-person": p.id }).appendChild(svg).parentElement!;
     };
     for (const b of Array.from(box.querySelectorAll<HTMLElement>("[data-order]"))) b.setAttribute("aria-pressed", String(b.dataset.order === this.order));

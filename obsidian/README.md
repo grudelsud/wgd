@@ -22,6 +22,20 @@ It isn't released yet: [build it and copy three files into your vault](../README
 - **A strip along a column's edge** is a daily feed, such as Oura's sleep score.
 - **Busy months are taller**, and quiet ones are folded together, so length on the page isn't exact time.
 
+### your own layers
+
+The columns are the `layer` values in your vault's `.wgd/schema.yaml`, in that order. Change them there, re-run `/wgd:init` to update the templates, and the timeline follows within a few seconds. Colours are given out by position, or you can choose them:
+
+```yaml
+common:
+  layer:
+    values: [family, work, garden]
+    colors:
+      garden: "#3a8f4d"    # the quotes matter: without them YAML reads a comment
+```
+
+If you rename a layer, change the notes and each type's `default_layer` too. Notes left on a layer the schema doesn't list are shown in another column, and Filters says how many.
+
 ## how to use it
 
 | to | do this |
